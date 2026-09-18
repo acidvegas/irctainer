@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# Looking Glass IRC Bot - Developed by acidvegas in Python (https://git.supernets.org/acidvegas/looking-glass-irc)
-# bot.py
+# IRCtainer - Developed by acidvegas in Python (https://git.supernets.org/acidvegas/irctainer)
+# irctainer.py
 
 import asyncio
 import logging
@@ -16,13 +16,14 @@ except ImportError:
 SERVER    = 'irc.supernets.org'
 PORT      = 6697
 SSL       = True
-NICK      = 'looking_glass'
-CHANNEL   = '#war'
+NICK      = 'irctainer'
+CHANNEL   = '#dev'
 PREFIX    = '@'
-ADMIN     = 'acidvegas!~stillfree@most.dangerous.motherfuck'
+ADMIN     = 'nick!user@host'
+NICKSERV  = ''
 
-IMAGE     = 'ircdocker'
-CONTAINER = 'ircdocker'
+IMAGE     = 'irctainer'
+CONTAINER = 'irctainer'
 
 max_lines    = 1000
 max_timeout  = 120
@@ -71,8 +72,6 @@ cmd_executed = False
 flood_track = {}
 flood_warned = {}
 
-BOOBY_TRAPS = ['rm -rf /', ':(){ :|:& };:', '.fbi.gov', 'fbi.gov', '>{forking}']
-
 
 def is_booby_trapped(cmd: str) -> bool:
 	lower = cmd.lower()
@@ -116,11 +115,6 @@ def ansi_to_irc(text: str) -> str:
 	text = re.sub(r'\033[()][A-Z0-9]', '', text)
 	text = re.sub(r'\033[>=]', '', text)
 	return text
-
-
-def parse_source(raw: str) -> str:
-	'''Extract nick!user@host from :nick!user@host'''
-	return raw.lstrip(':')
 
 
 def is_admin(source: str) -> bool:
@@ -331,9 +325,9 @@ async def get_container_stats():
 	}
 
 
-def check_thresholds(value: float, name: str, detail: str, alerted: dict) -> str | None:
+def check_thresholds(value: float, name: str, detail: str, alerted: dict, thresholds: tuple = THRESHOLDS) -> str | None:
 	triggered = None
-	for t in THRESHOLDS:
+	for t in thresholds:
 		if value >= t and not alerted.get((name, t)):
 			alerted[(name, t)] = True
 			triggered = t
@@ -359,7 +353,7 @@ async def monitor_loop(writer: asyncio.StreamWriter):
 				check_thresholds(stats['cpu'], 'cpu', '', alerted),
 				check_thresholds(stats['mem'], 'memory', f"({stats['mem_usage']})", alerted),
 				check_thresholds(stats['disk_pct'], 'disk', f"({stats['disk_used']}/{stats['disk_total']})", alerted),
-				check_thresholds(pids_pct, 'pids', f"({stats['pids']}/{PIDS_LIMIT})", alerted),
+				check_thresholds(pids_pct, 'pids', f"({stats['pids']}/{PIDS_LIMIT})", alerted, PIDS_THRESHOLDS),
 			):
 				if msg:
 					logging.warning(msg)
@@ -425,6 +419,8 @@ async def bot():
 
 		if len(parts) >= 2 and parts[1] == '001' and not joined:
 			await send(writer, f'MODE {NICK} +BdDg')
+			if NICKSERV:
+				await send(writer, f'NICKSERV IDENTIFY {NICK} {NICKSERV}')
 			logging.info(f'registered, joining {CHANNEL} in 10s')
 			await asyncio.sleep(10)
 			await send(writer, f'JOIN {CHANNEL}')
@@ -448,7 +444,7 @@ async def bot():
 		if len(parts) < 4:
 			continue
 
-		source = parse_source(parts[0])
+		source = parts[0].lstrip(':')
 
 		# --- admin PM commands ---
 		if parts[1] == 'PRIVMSG' and parts[2] == NICK:
@@ -612,15 +608,14 @@ async def bot():
 					asyncio.create_task(handle_cmd(cmd, writer, cmd_lock, silent=True))
 			continue
 
-		if msg.startswith(PREFIX):
-			cmd = msg[len(PREFIX):]
-			if cmd.strip():
-				if is_booby_trapped(cmd):
-					await say(writer, f'{RED}nice try nerd{RESET}')
-				elif cmd_lock.locked():
-					await say(writer, f'{GREY}busy: use {PREFIX}stop to kill it{RESET}')
-				else:
-					asyncio.create_task(handle_cmd(cmd, writer, cmd_lock))
+		cmd = msg[len(PREFIX):]
+		if cmd.strip():
+			if is_booby_trapped(cmd):
+				await say(writer, f'{RED}nice try nerd{RESET}')
+			elif cmd_lock.locked():
+				await say(writer, f'{GREY}busy: use {PREFIX}stop to kill it{RESET}')
+			else:
+				asyncio.create_task(handle_cmd(cmd, writer, cmd_lock))
 
 	if monitor_task:
 		monitor_task.cancel()
@@ -628,6 +623,9 @@ async def bot():
 
 
 async def main():
+	if not await container_running():
+		await rebuild_container()
+
 	while True:
 		try:
 			await bot()

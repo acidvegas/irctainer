@@ -1,4 +1,4 @@
-# Looking Glass IRC Bot - Developed by acidvegas in Python (https://git.supernets.org/acidvegas/looking-glass-irc)
+# IRCtainer - Developed by acidvegas in Python (https://git.supernets.org/acidvegas/irctainer)
 # Dockerfile
 
 FROM ubuntu:24.04

@@ -1,11 +1,11 @@
 #!/bin/sh
-# Looking Glass IRC Bot - Developed by acidvegas in Python (https://git.supernets.org/acidvegas/looking-glass-irc)
+# IRCtainer - Developed by acidvegas in Python (https://git.supernets.org/acidvegas/irctainer)
 # setup.sh
 
 set -e
 
-IMAGE="ircdocker"
-CONTAINER="ircdocker"
+IMAGE="irctainer"
+CONTAINER="irctainer"
 BOT_PID="/tmp/ircdocker_bot.pid"
 
 case "${1:-help}" in
@@ -39,32 +39,10 @@ CONF
 		echo "image '$IMAGE' built. run with: $0 run"
 		;;
 	run)
-		docker rm -f "$CONTAINER" 2>/dev/null || true
-		docker run -d \
-			--name "$CONTAINER" \
-			--hostname "$(hostname)" \
-			--network host \
-			--restart unless-stopped \
-			--memory 3g \
-			--memory-swap 3g \
-			--cpus 1 \
-			--pids-limit 256 \
-			--cap-drop ALL \
-			--cap-add NET_RAW \
-			--cap-add SETUID \
-			--cap-add SETGID \
-			--cap-add CHOWN \
-			--cap-add DAC_OVERRIDE \
-			--cap-add FOWNER \
-			--cap-add NET_BIND_SERVICE \
-			--storage-opt size=50G \
-			"$IMAGE"
-		echo "container '$CONTAINER' started"
-
 		if [ -f "$BOT_PID" ] && kill -0 "$(cat "$BOT_PID")" 2>/dev/null; then
 			echo "bot already running (pid $(cat "$BOT_PID"))"
 		else
-			python3 bot.py &
+			python3 irctainer.py &
 			echo $! > "$BOT_PID"
 			echo "bot started (pid $!)"
 		fi
